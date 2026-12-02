@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="720" viewBox="0 0 300 360">
+  <defs>
+    <pattern id="weave" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M0 5 5 0" stroke="#a29b85" stroke-width=".9"/></pattern>
+    <pattern id="etch" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 3 4 1" stroke="#8d8271" stroke-width=".8"/></pattern>
+  </defs>
+  <!-- A fictional lecturer, drawn from original paths. -->
+  <g stroke="#292925" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.6">
+    <path d="M40 354 50 291Q55 274 85 263L119 246 125 218 161 209 176 245 216 264Q242 274 250 301L263 354Z" fill="#353732"/>
+    <path d="M40 354 50 291Q55 274 85 263L119 246 147 339 177 245 216 264Q242 274 250 301L263 354Z" fill="url(#weave)"/>
+    <path d="m110 252 31 90 20-9 25-82-26-10-23 12-11-12z" fill="#e2d9bd"/>
+    <path d="m127 201-8 47 20 28 25-18 8-18-7-42" fill="#d4c8a9"/>
+    <path d="m130 221-5 26 9 14 29-19 3-24" fill="url(#etch)" stroke="none"/>
+    <path d="M75 145Q52 125 67 100 75 87 96 90 105 41 153 40 210 30 217 84 218 110 202 125L85 175Z" fill="#34342d"/>
+    <path d="M93 93Q127 76 160 70L188 77Q204 88 202 111L197 143 211 160Q215 167 204 169L195 170 196 182 190 188 191 197Q188 217 172 226 156 234 137 223L119 207 103 190Q81 184 80 166 78 148 90 146L93 152Z" fill="#efe6ca"/>
+    <path d="M100 114Q125 94 161 79L192 76 178 65Q127 58 99 84L81 108 82 143 94 154 98 173 104 166 101 145Z" fill="#45443a"/>
+    <path d="m87 153 9 2 8 15-7 8-7-6m14 20q22 14 34 30m35-65 6 7 10 1m-8 16q9 1 15-3m-16 7 9 2m-21-55 8-5 13 2m-21 12q10-7 17-1-7 4-13 2" fill="none"/>
+    <path d="M111 161Q125 181 144 186Q133 200 148 215L168 225Q146 231 125 208L107 185Z" fill="url(#etch)" stroke="none"/>
+    <path d="m105 255-21 11 11 26-8 9 50 53m49-96 18 11-9 24 9 8-42 53M74 327l-4 27m157-42 7 42" fill="none" stroke="#bfb599"/>
+    <g fill="none" stroke="#b3aa90" stroke-width="1.4"><path d="M83 112q17-37 79-54m-75 63q12-29 74-58m-62 73q11-21 55-42M69 125q-5-24 16-28m-15 38q-3-14 5-25M138 52q20-7 40 1"/></g>
+    <circle cx="96" cy="181" r="3.6" fill="#ecddb6"/>
+  </g>
+</svg>
