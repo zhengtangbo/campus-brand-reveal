@@ -38,6 +38,22 @@ def svg_image(path):
         return result.convert('RGBA')
 
 
+def load_mark(path):
+    """Read official artwork and trim transparent pixels without changing its colors."""
+    if path.suffix.lower() == '.svg':
+        try:
+            artwork = svg_image(path)
+        except subprocess.CalledProcessError as error:
+            raise ValueError(f'无法读取标识 SVG：{path.name}') from error
+    else:
+        with Image.open(path) as original:
+            artwork = ImageOps.exif_transpose(original).convert('RGBA')
+    visible = artwork.getchannel('A').getbbox()
+    if visible is None:
+        raise ValueError(f'品牌标识为空：{path.name}')
+    return artwork.crop(visible)
+
+
 @lru_cache(maxsize=80)
 def illustration(key, color):
     raw = (f'<svg xmlns="http://www.w3.org/2000/svg" width="384" height="256" viewBox="0 0 96 64">'

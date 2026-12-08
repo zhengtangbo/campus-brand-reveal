@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
-from visual_parts import CX, H, W, TRANSPARENT, ease, ease_grid
+from visual_parts import CX, H, W, TRANSPARENT, ease, ease_grid, mark_reveal_y
 
 X = np.arange(W, dtype=np.float32)[None, :]
 Y = np.arange(H, dtype=np.float32)[:, None]
@@ -18,7 +18,7 @@ PROFILE = np.float32([
 ])
 
 
-def framing(width, height, campus):
+def framing(width, height, campus, inset=0):
     """Anchor all four corners of the EXIF-corrected safe box inside the open triangle."""
     values = campus.get('signage_box') or campus.get('landmark_box')
     if values is None or len(values) != 4:
@@ -28,27 +28,28 @@ def framing(width, height, campus):
         raise ValueError('campus signage_box/landmark_box must use normalized increasing coordinates')
     ax, ay = (x0+x1)*width/2, (y0+y1)*height/2
     bw, bh = (x1-x0)*width, (y1-y0)*height
-    # Fit the annotated box between the portrait and motto and below the medal.
-    slope = 1093/(H-230)
+    # Fit the annotated box between the portrait and motto and below the emblem.
+    apex = mark_reveal_y(1, inset)
+    slope = 1093/(H-apex)
     # The widest permitted portrait can reach x=755.5. The motto starts at x=1155.
     # An annotation at x=960 and at most 384 px wide clears both, even with a broad face.
-    max_scale = min(384/bw, 280/bh, (657-230-22/slope)/(bh/2+bw/(2*slope)))
+    max_scale = min(384/bw, 280/bh, (657-apex-22/slope)/(bh/2+bw/(2*slope)))
     preferred = float(campus.get('zoom',1.025))*W/width
     if not np.isfinite(preferred) or preferred <= 0:
         raise ValueError('campus.zoom must be a positive width multiplier')
     scale = min(preferred, max_scale)
     def anchor_y(s):
-        return max(447, 400 + bh*s/2, 230 + (bw*s/2+22)/slope + bh*s/2)
+        return max(447, 400 + bh*s/2, apex + (bw*s/2+22)/slope + bh*s/2)
     # Increase magnification only where the real photograph would end in the triangle.
     # Below y=976 the triangle fills the entire canvas width.
     for _ in range(12):
         cy = anchor_y(scale)
-        needed = max(CX/ax, CX/(width-ax), (H-cy)/(height-ay), (cy-230)/ay)
+        needed = max(CX/ax, CX/(width-ax), (H-cy)/(height-ay), (cy-apex)/ay)
         if needed <= scale+1e-5:
             break
         scale = min(needed, max_scale)
     cy = anchor_y(scale)
-    if max(CX/ax, CX/(width-ax),(H-cy)/(height-ay),(cy-230)/ay) > scale*1.011:
+    if max(CX/ax, CX/(width-ax),(H-cy)/(height-ay),(cy-apex)/ay) > scale*1.011:
         raise ValueError('Campus photo cannot cover the triangle while preserving the annotated area. '
                          'Use a wider photo with the sign or landmark closer to the middle.')
     if campus.get('signage_box') and (bw*scale < 48 or bh*scale < 9):
@@ -56,11 +57,11 @@ def framing(width, height, campus):
     return ax,ay,scale,cy,bw*scale,bh*scale
 
 
-def grade_campus(path, campus):
+def grade_campus(path, campus, inset=0):
     with Image.open(path) as photo:
         source = np.asarray(ImageOps.exif_transpose(photo).convert('RGB'))
     height, width = source.shape[:2]
-    ax,ay,scale,cy,bw,bh = framing(width,height,campus)
+    ax,ay,scale,cy,bw,bh = framing(width,height,campus,inset)
     sx = np.broadcast_to((X-CX)/scale+ax,(H,W)).astype(np.float32)
     sy = np.broadcast_to((Y-cy)/scale+ay,(H,W)).astype(np.float32)
     raw = cv2.remap(source,sx,sy,cv2.INTER_CUBIC,borderMode=cv2.BORDER_REPLICATE).astype(np.float32)/255
@@ -106,15 +107,16 @@ def grade_campus(path, campus):
 
 
 class SceneLight:
-    def __init__(self, highlight):
+    def __init__(self, highlight, inset=0):
         self.color = Image.fromarray(highlight).convert('RGBA')
-        self.angles = np.rad2deg(np.arctan2(X-CX,np.maximum(1,Y-230)))
+        self.inset = inset
+        self.angles = np.rad2deg(np.arctan2(X-CX,np.maximum(1,Y-mark_reveal_y(1, inset))))
         self.lut = np.interp(np.arange(256)/12.75,np.arange(len(PROFILE))*.5,PROFILE).astype('float32')
 
     def frame(self, t):
         if t < .397:
             return TRANSPARENT
-        center = 540-310*ease(t,.34,.79)
+        center = mark_reveal_y(t, self.inset)
         spread = (13+1080*ease(t,.395,.84))*ease(t,.395,.49)
         inside = ease_grid((Y-center)*spread/(H-center)-np.abs(X-CX),6,15)
         angles = self.angles if t >= .79 else np.rad2deg(np.arctan2(X-CX,np.maximum(1,Y-center)))

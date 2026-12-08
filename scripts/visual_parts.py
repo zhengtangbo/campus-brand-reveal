@@ -1,12 +1,15 @@
 """Shared drawing primitives and editorial timing for the red campus reveal."""
 import math
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+
+from brand_art import load_mark
 
 W, H, FPS, FRAMES = 1920, 1080, 30, 92
 SIZE = (W, H)
@@ -16,6 +19,7 @@ IVORY = (252, 237, 213)
 INK = (40, 14, 12)
 RESAMPLE = Image.Resampling.LANCZOS
 TRANSPARENT = Image.new("RGBA", SIZE)
+MARK_HEIGHT = 303
 
 
 def clamp(value):
@@ -53,12 +57,21 @@ def ease_grid(x, start, end):
     return u * u * (3 - 2 * u)
 
 
-def campus_frame(texture, age):
-    rise = ease(age, .34, .79)
+def mark_reveal_y(age, inset=0):
+    """Keep the settled triangle and the sweeping light on the same axis."""
+    return 540 - (310-inset) * ease(age, .34, .79)
+
+
+def mark_origin_inset(mark):
+    """Keep different mark heights on one lower edge after the rise."""
+    return (MARK_HEIGHT - mark.height)/2
+
+
+def campus_frame(texture, age, inset=0):
     spread = ease(age, .395, .84)
     if spread <= 0:
         return TRANSPARENT
-    center_y = 540 - 310 * rise
+    center_y = mark_reveal_y(age, inset)
     length = max(1, H - center_y)
     width = (13 + 1080 * spread) * ease(age, .395, .49)
     offset = np.abs(X - CX) - np.maximum(0, Y - center_y) * width / length
@@ -85,8 +98,9 @@ def campus_frame(texture, age):
 
 
 def badge_slices(badge):
-    coords = np.arange(badge.width) - badge.width / 2
-    ang = np.mod(np.arctan2(coords[:, None], coords[None, :]) + math.tau, math.tau)
+    x = np.arange(badge.width) + .5 - badge.width/2
+    y = np.arange(badge.height) + .5 - badge.height/2
+    ang = np.mod(np.arctan2(y[:, None], x[None, :]) + math.tau, math.tau)
     alpha = np.asarray(badge.getchannel('A'))
     pieces = []
     for i in range(6):
@@ -102,21 +116,22 @@ def badge_slices(badge):
 
 def badge_frame(badge, pieces, t):
     result = Image.new('RGBA', SIZE)
-    rise = ease(t, .34, .79)
-    center_y = 540 - 310 * rise
-    half = badge.width // 2
+    center_y = mark_reveal_y(t, mark_origin_inset(badge))
+    origin = (CX - badge.width/2, center_y - badge.height/2)
     if t >= .275:
-        stamp(result, (badge, (CX - half, center_y - half)))
+        stamp(result, (badge, origin))
         return result
     for i, (angle, piece) in enumerate(pieces):
         show = ease(t, .042 + (i % 3) * .011, .113 + i * .011)
         join = ease(t, .077 + i * .008, .246 + i * .005)
         slide = 77 * (1 - join)
-        loc = CX - half + math.cos(angle) * slide, center_y - half + math.sin(angle) * slide
-        rotated = piece.rotate((i % 3 - 1) * (1 - join) * 17, resample=Image.Resampling.BICUBIC)
+        rotated = piece.rotate((i % 3 - 1) * (1 - join) * 17,
+                               resample=Image.Resampling.BICUBIC, expand=True)
+        loc = (CX - rotated.width/2 + math.cos(angle) * slide,
+               center_y - rotated.height/2 + math.sin(angle) * slide)
         stamp(result, (rotated, loc), show)
     if t > .210:
-        stamp(result, (badge, (CX - half, center_y - half)), ease(t, .210, .275))
+        stamp(result, (badge, origin), ease(t, .210, .275))
     return result
 
 
@@ -186,42 +201,12 @@ def portrait_cutout(path):
     return Image.fromarray(rgba), (413 - w / 2, 1067 - h)
 
 
-def read_emblem(path):
-    """Retain the official mark's colors and proportions inside a circular medal."""
-    original = ImageOps.exif_transpose(Image.open(path)).convert('RGBA')
-    alpha = original.getchannel('A')
-    if alpha.getextrema()[0] < 250:
-        ink = np.asarray(alpha) > 28
-    else:
-        rgb = np.asarray(original, dtype=np.int16)[..., :3]
-        border = np.median(np.vstack([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]]), axis=0)
-        ink = np.max(np.abs(rgb - border), axis=-1) > 42
-    ys, xs = np.nonzero(ink)
-    if not xs.size:
-        raise ValueError('emblem is empty or has no visible detail')
-    box = (int(xs.min()), int(ys.min()), int(xs.max()+1), int(ys.max()+1))
-    art = original.crop(box)
-    ink = ink[box[1]:box[3], box[0]:box[2]]
-    # A round official seal fills the disk. Shield and square marks fit entirely inside it.
-    ih, iw = ink.shape
-    norm_y, norm_x = np.ogrid[-1:1:complex(ih), -1:1:complex(iw)]
-    circular = .92 < iw / ih < 1.09 and np.mean(ink[(norm_x**2 + norm_y**2) > 1.12]) < .085
-    limit = 303 if circular else min(286, round(284 * max(art.size) / math.hypot(*art.size)))
-    ratio = limit / max(art.size)
-    art = art.resize(tuple(max(1, round(n*ratio)) for n in art.size), RESAMPLE)
-    disk = Image.new('RGBA', (303, 303), (255, 252, 242, 255))
-    disk.alpha_composite(art, ((303-art.width)//2, (303-art.height)//2))
-    shape = Image.new('L', disk.size)
-    ImageDraw.Draw(shape).ellipse((1,1,301,301), fill=255)
-    disk.putalpha(shape)
-    badge = Image.new('RGBA', (364,364))
-    ImageDraw.Draw(badge).ellipse((22,24,340,342), fill=(94,8,5,155))
-    badge = badge.filter(ImageFilter.GaussianBlur(10))
-    pen = ImageDraw.Draw(badge)
-    pen.ellipse((24,24,339,339), fill=(201,50,37,255), outline=(238,109,82,255), width=2)
-    pen.ellipse((28,28,335,335), fill=(251,240,215,255), outline=(251,193,147,255), width=2)
-    badge.alpha_composite(disk, (31,31))
-    return badge
+def read_emblem(path, max_width=340):
+    """Fit a native logo silhouette between the title and information columns."""
+    art = load_mark(path)
+    scale = min(max_width/art.width, MARK_HEIGHT/art.height)
+    size = tuple(max(1, round(dimension*scale)) for dimension in art.size)
+    return art.resize(size, RESAMPLE)
 
 
 def subject_icon(path, center, extent):
@@ -274,7 +259,7 @@ def font_paths(overrides, resolve):
     return paths
 
 
-def fitted(text, x, y, size, box, path, weight='Regular', center=False, shadow=0):
+def fitted(text, x, y, size, box, path, weight='Regular', center=False, shadow=0, *, color=IVORY):
     """Typeset from ink bounds; preserve whole text, including Latin descenders."""
     if not isinstance(text, str) or not text.strip():
         raise ValueError('All captions must contain visible text.')
@@ -294,14 +279,99 @@ def fitted(text, x, y, size, box, path, weight='Regular', center=False, shadow=0
     pen = ImageDraw.Draw(label)
     if shadow:
         pen.text((2-left,3-top), text,font=font,fill=INK+(shadow,))
-    pen.text((-left,-top), text,font=font,fill=IVORY+(255,))
+    pen.text((-left,-top), text,font=font,fill=color+(255,))
     return label, (x-width/2 if center else x, y)
 
 
-def text_sprites(school, paths):
+def fit_caption(lines, preferred_size, label_top, width_at, font_path):
+    first = label_top + 62
+    for size in range(preferred_size, 0, -1):
+        font = face(font_path, size, 'Black')
+        boxes = [font.getbbox(line) for line in lines]
+        heights = [bottom - top for _, top, _, bottom in boxes]
+        leading = max(max(heights) + 10, round(size * 1.17))
+        rows = [first + leading * row for row in range(len(lines))]
+        if all(right - left <= width_at(y) and y + height <= H - 48
+               for (left, _, right, _), height, y in zip(boxes, heights, rows)):
+            return size, rows
+    raise ValueError('右下文案超出展开区域，请按语义缩短或重新断行。')
+
+
+def caption_breaks(lines):
+    """Offer punctuation and word boundaries without changing the wording."""
+    for index, line in enumerate(lines):
+        for match in re.finditer(r'(?<=[，。；：、！？,;:!?])|\s+', line):
+            left, right = line[:match.start()].rstrip(), line[match.end():].lstrip()
+            if left and right and right[0] not in '，。；：、！？,;:!?）)]】」』”’':
+                yield [*lines[:index], left, right, *lines[index + 1:]]
+
+
+def caption_shade(sprites, apex, slope, school):
+    x0 = min(x for _, (x, _) in sprites) - 72
+    y0 = max(657 if school else 0, min(y for _, (_, y) in sprites) - 58)
+    x1 = min(W, max(x + art.width for art, (x, _) in sprites) + 76)
+    y1 = min(H, max(y + art.height for art, (_, y) in sprites) + 64)
+    mask = Image.new('L', (x1 - x0, y1 - y0))
+    pen = ImageDraw.Draw(mask)
+    for art, (x, y) in sprites:
+        pen.rounded_rectangle((x - x0 - 34, y - y0 - 18,
+                               x + art.width - x0 + 32, y + art.height - y0 + 18),
+                              radius=33, fill=150)
+    opacity = np.asarray(mask.filter(ImageFilter.GaussianBlur(27)), dtype=np.float32)
+    edge = CX + (Y[y0:y1] - apex) * slope
+    distance = (edge - X[:, x0:x1]) / math.hypot(1, slope)
+    opacity *= np.clip((distance - 13) / 30, 0, 1)
+    if school:
+        # The top of the scrim stays clear of the campus sign's protected area.
+        opacity *= np.clip((Y[y0:y1] - 657) / 32, 0, 1)
+    shade = Image.new('RGBA', mask.size, (10, 12, 17))
+    shade.putalpha(Image.fromarray(opacity.astype(np.uint8)))
+    return shade, (x0, y0)
+
+
+def caption_sprites(label, lines, label_font, body_font, accent, inset=0, *, school=False):
+    """Typeset the bottom-right block inside the settled photographic triangle."""
+    if not isinstance(lines, list) or not lines or not all(isinstance(line, str) and line.strip() for line in lines):
+        raise ValueError('右下文案需要填写有内容的文字行。')
+    lines = [line.strip() for line in lines]
+    x = 1155 if school else 1120
+    apex = mark_reveal_y(1, inset)
+    slope = 1093 / (H - apex)
+
+    def width_at(y):
+        return math.floor(min(W - 72, CX + (y - apex) * slope - 60) - x - 4)
+
+    def layout(text):
+        steps = len(text) - 1
+        top = max(683, (729 if school else 759) - 25 * steps)
+        preferred = 106 if steps == 0 and text[0].isascii() else max(62, 96 - 11 * steps)
+        size, rows = fit_caption(text, preferred, top, width_at, body_font)
+        return size, top, rows
+
+    size, top, rows = layout(lines)
+    while size < 64 and len(lines) < 3:
+        options = [(lines, (size, top, rows)), *((text, layout(text)) for text in caption_breaks(lines))]
+        text, (new_size, new_top, new_rows) = max(options, key=lambda option: option[1][0])
+        if new_size == size:
+            break
+        lines, size, top, rows = text, new_size, new_top, new_rows
+
+    title = fitted(label, x, top, 42, (width_at(top), 49), label_font,
+                   'Bold', shadow=193, color=accent)
+    body = [fitted(line, x, y, size, (width_at(y), H - 48 - y), body_font,
+                   'Black', shadow=205, color=(255, 247, 225)) for y, line in zip(rows, lines)]
+    shade = caption_shade([title, *body], apex, slope, school)
+    return [(shade, (.84,.995,0,0)), (title, (.84,1.00,0,0)),
+            *((sprite, (.87,1.06,0,0)) for sprite in body)]
+
+
+def text_sprites(school, paths, inset=0):
     zh, en = paths['chinese'], paths['english']
     subjects, person = school['subjects'], school['person']
     year = str(school['year'])
+    motto_label = school.get('motto_label', '校训')
+    if motto_label not in ('校训', '校风'):
+        raise ValueError('motto_label 应为「校训」或「校风」')
     labels = [
         (school['name'],82,98,82,(705,78),zh,'Black',False,104,(.545,.819,-21,0)),
         (school['english'],84,181,34,(690,48),en,'',False,0,(.559,.832,-17,0)),
@@ -311,18 +381,9 @@ def text_sprites(school, paths):
         (subjects[1]['name'],1634,352,26,(360,47),zh,'SemiBold',True,0,(.712,.957,6,11)),
         (year,1742,436,49,(254,43),en,'',True,0,(.757,.943,43,0)),
         (' '.join(year)+'   ·   创校',1742,532,28,(310,47),zh,'SemiBold',True,0,(.781,.957,25,0)),
-        ('校 训',1162,680,28,(210,46),zh,'SemiBold',False,116,(.764,.969,0,11)),
     ]
-    motto = school['motto']
-    if not isinstance(motto,list) or not motto:
-        raise ValueError('motto must be a nonempty array of text lines')
-    step = min(137, 273//len(motto))
-    size = min(109, int(step*.84))
-    for i, line in enumerate(motto):
-        progress = i/max(1,len(motto)-1)
-        timing = (.769+.038*progress, .978+.059*progress, 0,19+2*progress)
-        labels.append((line,1155,735+i*step,size,(710,max(1,step-5)),zh,'Black',False,208,timing))
-    return [(fitted(*args), timing) for *args, timing in labels]
+    captions = caption_sprites(' '.join(motto_label), school['motto'], zh, zh, IVORY, inset, school=True)
+    return [(fitted(*args), timing) for *args, timing in labels] + captions
 
 
 def type_frame(labels, t):

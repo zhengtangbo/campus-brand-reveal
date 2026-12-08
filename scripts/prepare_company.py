@@ -10,14 +10,14 @@ from urllib.parse import urlsplit
 
 from PIL import Image, ImageOps
 
-from brand_art import DRAWINGS
+from brand_art import DRAWINGS, load_mark
 from prepare_school import local_file, present, school_folder, write_new
 
 
 def template(name):
     return {
         'kind': 'company', 'name': name, 'english': '', 'year': '', 'event': '',
-        'app': {'name': '', 'image': 'assets/app.png', 'source': ''},
+        'app': {'name': '', 'image': 'assets/logo.png', 'source': ''},
         'person': {'name': '', 'role': '', 'original': '', 'image': 'assets/person.png', 'source': ''},
         'scene': {'image': 'assets/scene.jpg', 'subject': '', 'source': '', 'credit': '',
                   'anchor': [0.5, 0.5, 696, 1], 'exposure': 0.70, 'saturation': 0.74},
@@ -64,9 +64,7 @@ def load_company(path):
     for key, obj in (('app', app), ('person', person), ('scene', scene)):
         source(obj, 'source', key+'.')
     required(app, 'name', 'app.')
-    icon = image(app, 'image')
-    if icon.width != icon.height or not icon.getchannel('A').getbbox():
-        raise ValueError('app.image 需要可见的正方形 App 原图')
+    load_mark(local_file(folder, app.get('image')))
     for key in ('name', 'role'):
         required(person, key, 'person.')
     image(person, 'original')
@@ -90,21 +88,29 @@ def load_company(path):
     products = config.get('products')
     if not isinstance(products, list) or not 1 <= len(products) <= 3:
         raise ValueError('products 需要 1–3 个代表产品或业务')
+    labels = []
     for product in products:
         if not isinstance(product, dict):
             raise ValueError('每个产品需要对象格式')
-        label = required(product, 'name', 'products.')
+        lines = product.get('lines')
+        if 'lines' in product:
+            if not isinstance(lines, list) or not 2 <= len(lines) <= 3 or not all(present(line) for line in lines):
+                raise ValueError('products.lines 需要 2–3 行非空文字')
+            label = product['name'].strip() if present(product.get('name')) else ' / '.join(lines)
+        else:
+            label = required(product, 'name', 'products.')
+        labels.append(label)
         if product.get('icon'):
             local_file(folder, product['icon'])
         elif product.get('symbol') not in DRAWINGS:
             raise ValueError(f'{label} 需要内置 symbol 或透明 SVG/PNG 的 icon 路径')
-    if len({p['name'] for p in products}) != len(products):
+    if len(set(labels)) != len(labels):
         raise ValueError('请核对重复的业务名称')
 
     required(config['statement'], 'label', 'statement.')
     lines = config['statement'].get('lines')
-    if not isinstance(lines, list) or not 1 <= len(lines) <= 2 or not all(present(s) for s in lines):
-        raise ValueError('statement.lines 请按含义分为 1–2 行')
+    if not isinstance(lines, list) or not 1 <= len(lines) <= 3 or not all(present(s) for s in lines):
+        raise ValueError('statement.lines 请按含义分为 1–3 行')
     for key in ('base', 'edge', 'ink', 'accent'):
         if not re.fullmatch(r'#[0-9a-fA-F]{6}', required(config['palette'], key, 'palette.')):
             raise ValueError(f'palette.{key} 请用 #RRGGBB 表示')

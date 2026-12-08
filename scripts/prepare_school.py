@@ -13,7 +13,7 @@ from urllib.parse import urlencode, urlparse
 
 SOURCE_LABELS = {
     "identity": "学校全称与官方英文",
-    "history": "建校年份与校训",
+    "history": "建校年份与校训或校风",
     "person": "人物身份及肖像图注",
     "subject1": "第一学科的代表性依据",
     "subject2": "第二学科的代表性依据",
@@ -24,7 +24,7 @@ SOURCE_LABELS = {
 
 def template(name):
     return {
-        "kind": "school", "name": name, "english": "", "year": "", "motto": [],
+        "kind": "school", "name": name, "english": "", "year": "", "motto": [], "motto_label": "校训",
         "emblem": "assets/emblem.png",
         "person": {"name": "", "role": "", "original": "", "image": "assets/person.png"},
         "subjects": [{"name": "", "icon": f"assets/subject{i}.png"} for i in (1, 2)],
@@ -37,9 +37,11 @@ def template(name):
 
 def guide(name):
     queries = [
-        "官方网站 学校简介 英文名称 校训 建校历史",
+        "官方网站 学校简介 英文名称 校训 校风 建校历史",
         "学校标识 视觉识别 校徽 下载",
-        "首任校长 历任校长 著名校友 校史馆 照片",
+        "知名校友 杰出校友 公开成就 官方校史",
+        "历任校长 首任校长 校史馆 肖像",
+        "现任校长 最新任命 学校领导 照片",
         "重点学科 优势学科 特色学科 学院简介",
         "校园风光 校门 楼顶 校名 牌匾 图片",
     ]
@@ -97,6 +99,7 @@ def normalized_box(box):
 
 def validate(config, folder, name):
     from PIL import Image, ImageOps
+    from brand_art import load_mark
 
     errors, notes = [], []
     pictures = {}
@@ -139,8 +142,15 @@ def validate(config, folder, name):
         errors.append("year 应为已核实的建校年份")
     motto = config.get("motto")
     if not isinstance(motto, list) or not motto or not all(present(s) for s in motto):
-        errors.append("motto 应为按上屏顺序填写的非空校训行数组")
-    picture("校徽", config.get("emblem"), True)
+        errors.append("motto 应为按上屏顺序填写的非空校训或校风行数组")
+    if config.get("motto_label", "校训") not in ("校训", "校风"):
+        errors.append("motto_label 应为「校训」或「校风」")
+    try:
+        emblem = local_file(folder, config.get("emblem"))
+        load_mark(emblem)
+        pictures[hashlib.sha256(emblem.read_bytes()).hexdigest()] = "校徽"
+    except (ValueError, OSError) as issue:
+        errors.append(f"校徽：{issue}")
     p = fields(config.get("person"), ["name", "role"], "person")
     picture("人物肖像", p.get("image"), True)
     if config.get("kind") == "school" and not present(p.get("original")):

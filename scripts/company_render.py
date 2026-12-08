@@ -1,4 +1,4 @@
-"""Render the silent App icon reveal and its seven editable Jianying layers."""
+"""Render the silent brand mark reveal and its seven editable Jianying layers."""
 import argparse
 import math
 import os
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageOps
 
 from brand_art import custom_icon, illustration
 from film_io import TRACKS, check_video
@@ -55,11 +55,13 @@ class CompanyScene:
         self.base, self.edge, self.ink, self.accent = [
             ImageColor.getrgb(palette[key]) for key in ('base', 'edge', 'ink', 'accent')]
         self.background = self.make_background()
-        self.badge = self.make_badge(asset(self.brand['app']['image']))
+        max_mark_width = 350 if len(self.brand['products']) == 3 else 390
+        self.badge = visual.read_emblem(asset(self.brand['app']['image']), max_mark_width)
+        self.origin_inset = visual.mark_origin_inset(self.badge)
         self.slices = visual.badge_slices(self.badge)
         self.portrait = visual.portrait_cutout(asset(self.brand['person']['image']))
         self.texture, exposed = self.grade_scene(asset(self.brand['scene']['image']))
-        self.light = SceneLight(exposed)
+        self.light = SceneLight(exposed, self.origin_inset)
         self.products = [custom_icon(asset(p['icon'])) if p.get('icon') else illustration(p['symbol'], palette['ink'])
                          for p in self.brand['products']]
         self.centers = PRODUCT_CENTERS[len(self.products)]
@@ -82,23 +84,6 @@ class CompanyScene:
             background += np.exp(-((X-70)/400)**2-((Y-1040)/745)**2)[...,None]*[1,15,17]
             background += np.exp(-((X-1870)/430)**2-((Y-45)/660)**2)[...,None]*[21,0,9]
         return Image.fromarray(np.uint8(background.clip(0,255))).convert('RGBA')
-
-    def make_badge(self, path):
-        with Image.open(path) as image:
-            source = image.convert('RGBA')
-        side = source.width
-        mask = Image.new('L', source.size)
-        ImageDraw.Draw(mask).rounded_rectangle((0,0,side-1,side-1),round(.218*side),fill=255)
-        source.putalpha(ImageChops.multiply(source.getchannel('A'),mask))
-        art = source.resize((297,297),Image.Resampling.LANCZOS)
-        piece = Image.new('RGBA',(364,364))
-        dark = tuple(round(c*.30) for c in self.edge)
-        ImageDraw.Draw(piece).rounded_rectangle((35,42,333,339),radius=65,fill=dark+(185,))
-        piece = piece.filter(ImageFilter.GaussianBlur(10))
-        ImageDraw.Draw(piece).rounded_rectangle((31,31,332,332),radius=61,fill=dark+(255,),
-                                                outline=self.accent+(255,),width=2)
-        piece.alpha_composite(art,(34,34))
-        return piece
 
     def grade_scene(self, path):
         geometry = self.brand['scene']
@@ -133,15 +118,16 @@ class CompanyScene:
         add(brand['person']['role'],(92,960),sans,34,CREAM,605,(.70,.94,-15,0),weight='Medium')
         add(brand['year'],(1709,413),english,82,self.ink,295,(.75,.95,21,0),center=True)
         add(brand['event'],(1709,518),sans,28,self.ink,326,(.78,.98,18,0),weight='Medium',center=True)
-        add(brand['statement']['label'],(1131,707),sans,30,self.accent,640,(.73,.96,0,14),weight='Bold',shadow=True)
         for i, (product,(x,y)) in enumerate(zip(brand['products'],self.centers)):
             width = 228 if len(self.products)==3 else 275
-            add(product['name'],(x,y+70),sans,30,self.ink,width,(.60+.035*i,.88+.032*i,6,10),weight='Bold',center=True)
-        lines = brand['statement']['lines']
-        size = min(83, max(1,535//max(map(len,lines))))
-        for i,line in enumerate(lines):
-            add(line,(1124,777+i*120),serif,size,CREAM,720,(.77+i*.04,.99+i*.05,0,18),weight='Black',shadow=True)
-        return labels
+            lines = product['lines'] if 'lines' in product else [product['name']]
+            for row, line in enumerate(lines):
+                add(line,(x,y+70+row*34),sans,30,self.ink,width,(.60+.035*i,.88+.032*i,6,10),
+                    weight='Bold',center=True)
+        statement = brand['statement']
+        label_color = tuple(round(channel * .66 + 255 * .34) for channel in self.accent)
+        return labels + visual.caption_sprites(statement['label'], statement['lines'], sans, serif,
+                                               label_color, self.origin_inset)
 
     def make_plaque(self):
         image = Image.new('RGBA',(715,174),tuple(round(c*.24+8) for c in self.edge))
@@ -163,10 +149,10 @@ class CompanyScene:
         return layer
 
     def triangle(self,t):
-        rise, spread = visual.ease(t,.34,.79), visual.ease(t,.395,.84)
+        spread = visual.ease(t,.395,.84)
         if not spread:
             return visual.TRANSPARENT
-        center_y = 540-310*rise
+        center_y = visual.mark_reveal_y(t, self.origin_inset)
         slope = (13+1080*spread)*visual.ease(t,.395,.49)/(visual.H-center_y)
         dist = (np.abs(X-visual.CX)-np.maximum(0,Y-center_y)*slope)/math.hypot(1,slope)
         visible = (Y>=center_y)*visual.ease(t,.395,.49)

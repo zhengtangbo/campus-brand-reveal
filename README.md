@@ -6,7 +6,7 @@
 
 | 学校篇 | 公司篇 |
 | --- | --- |
-| 红底与校徽、校园地标、校长或杰出校友、优势学科、建校年份和校训。 | 品牌色与 App 图标、业务或园区实景、创始人、代表产品、关键年份和企业主张。 |
+| 红底与原生校徽、校园地标、历任校长或杰出校友、学校特色、建校年份和校训或校风。 | 品牌色与官方标志、业务或园区实景、创始人、成立年份、重要事件和企业文化。 |
 | [播放学校演示](examples/school-reference.mp4) | [播放公司演示](examples/company-reference.mp4) |
 
 ## 在 Codex 中使用
@@ -40,7 +40,7 @@ python scripts/prepare_reveal.py "学校或公司名称" --kind company --out jo
 python scripts/create_film.py "学校或公司名称" --jobs jobs --dest dist --video-only
 ```
 
-学校篇的构图会保护建筑牌匾，公司篇可给车身、门店或园区标志设置取景锚点。左下角的肖像使用带透明通道的 PNG，姓名和职务单独排版。选材和配置字段见[学校指南](references/sourcing.md)、[公司指南](references/company.md)及[人像指南](references/portraits.md)。
+校徽和具有完整外轮廓的标志保留原生形状。横向字标等标志可配有来源依据的品牌底板，底板外侧保持透明。学校篇可将校名牌匾纳入取景，公司篇可给车身、门店或园区标志设置取景锚点。左下角的肖像使用带透明通道的 PNG，姓名和职务单独排版。选材和配置字段见[学校指南](references/sourcing.md)、[公司指南](references/company.md)及[人像指南](references/portraits.md)。
 
 ### 输出分层剪映草稿
 

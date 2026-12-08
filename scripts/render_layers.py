@@ -14,13 +14,13 @@ from film_io import TRACKS, check_video
 from prepare_school import local_file
 from visual_parts import (
     FPS, FRAMES, H, SIZE, W, badge_frame, badge_slices, campus_frame, ease,
-    font_paths, plaque_sprite, portrait_cutout, read_emblem, stamp, subject_frame,
+    font_paths, mark_origin_inset, plaque_sprite, portrait_cutout, read_emblem, stamp, subject_frame,
     subject_icon, text_sprites, textured_red, type_frame,
 )
 from visual_scene import SceneLight, grade_campus
 
 
-SETTLED = 33  # Last entrance ends at 1.037 s; frame 32 is fully settled.
+SETTLED = 33  # Frame 32 is fully settled.
 OVERLAYS = [Path(filename).stem for filename, _ in TRACKS[1:]]
 
 
@@ -61,9 +61,10 @@ def draw(config, staging):
     subjects = school['subjects']
     if len(subjects) != 2:
         raise ValueError('Exactly two subjects and two corresponding icon files are required.')
-    tex,lit = grade_campus(resolve(school['campus']['image']),school['campus'])
-    light = SceneLight(lit)
     emblem = read_emblem(resolve(school['emblem']))
+    origin_inset = mark_origin_inset(emblem)
+    tex,lit = grade_campus(resolve(school['campus']['image']),school['campus'],origin_inset)
+    light = SceneLight(lit,origin_inset)
     slices = badge_slices(emblem)
     portrait = portrait_cutout(resolve(school['person']['image']))
     symbols = [
@@ -71,7 +72,7 @@ def draw(config, staging):
         subject_icon(resolve(subjects[1]['icon']), (1634,269), (207,130)),
     ]
     plaque = plaque_sprite()
-    labels = text_sprites(school,font_paths(school.get('fonts',{}),resolve))
+    labels = text_sprites(school,font_paths(school.get('fonts',{}),resolve),origin_inset)
     background = textured_red()
     background.convert('RGB').save(staging/'background.png')
 
@@ -89,7 +90,7 @@ def draw(config, staging):
                     p = ease(t,.558,.895)
                     stamp(face,portrait,p,-53*(1-p),14*(1-p))
                     parts = {
-                        'campus': campus_frame(tex,t), 'emblem': badge_frame(emblem,slices,t),
+                        'campus': campus_frame(tex,t,origin_inset), 'emblem': badge_frame(emblem,slices,t),
                         'portrait': face, 'subjects': subject_frame(*symbols,plaque,t),
                         'typography': type_frame(labels,t),
                     }

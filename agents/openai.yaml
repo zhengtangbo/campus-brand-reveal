@@ -1,4 +1,4 @@
 interface:
   display_name: "校企标识展开"
-  short_description: "给出学校名或公司名，自动选用校徽或品牌图标，制作三秒静音展开动画和剪映草稿"
+  short_description: "按学校或品牌标识的原生轮廓制作三秒静音展开动画和剪映草稿"
   default_prompt: "用 $campus-brand-reveal 为我给出的学校或公司制作约三秒的静音标识展开动画，导出 MP4 并保留分层剪映草稿。"
